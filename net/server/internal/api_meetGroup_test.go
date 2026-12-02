@@ -67,9 +67,32 @@ func TestMeetGroupLinksThroughVerifiedIdentity(t *testing.T) {
 	if err := store.DB.First(&link, "room = ?", "room-fixture").Error; err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { store.DB.Delete(&link) })
+	slot, _, err := meetGroupMembership(group, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ownerAccount store.Account
+	if err := store.DB.First(&ownerAccount, slot.AccountID).Error; err != nil {
+		t.Fatal(err)
+	}
+	agents := &teamAgents{tokens: map[string]string{}}
+	defer agents.close()
+	token, err := agents.agent(&ownerAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native, w, err := NewRequest("POST", "/content/channels/{channelID}/topics?agent="+token,
+		&Subject{DataType: "superbasictopic", Data: `{"text":"separate topic"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	AddChannelTopic(w, mux.SetURLVars(native, map[string]string{"channelID": group}))
+	if w.Code != http.StatusConflict {
+		t.Fatalf("native write to linked group: %d %s", w.Code, w.Body)
+	}
 	var topics int64
 	if err := store.DB.Model(&store.Topic{}).Where("channel_id = ?", link.ChannelID).Count(&topics).Error; err != nil || topics != 0 {
 		t.Fatalf("found %d topics in the linked group, %v", topics, err)
 	}
-	t.Cleanup(func() { store.DB.Delete(&link) })
 }

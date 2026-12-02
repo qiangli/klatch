@@ -2,6 +2,7 @@ package databag
 
 import (
 	"databag/internal/store"
+	"errors"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"net/http"
@@ -28,6 +29,13 @@ func AddChannelTopic(w http.ResponseWriter, r *http.Request) {
 
 	topicSlot := &store.TopicSlot{}
 	err = store.DB.Transaction(func(tx *gorm.DB) error {
+		var linked int64
+		if err := tx.Model(&store.MeetRoomLink{}).Where("channel_id = ?", channelSlot.Channel.ID).Count(&linked).Error; err != nil {
+			return err
+		}
+		if linked != 0 {
+			return errMeetGroupTopic
+		}
 
 		topicSlot.TopicSlotID = uuid.New().String()
 		topicSlot.AccountID = act.ID
@@ -72,6 +80,10 @@ func AddChannelTopic(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, errMeetGroupTopic) {
+			ErrResponse(w, http.StatusConflict, err)
+			return
+		}
 		ErrResponse(w, http.StatusInternalServerError, err)
 		return
 	}

@@ -19,6 +19,7 @@ import (
 )
 
 var meetRoomRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$`)
+var errMeetGroupTopic = errors.New("use the linked Meet group endpoint for room messages")
 
 var meetGroupClient = &http.Client{
 	Timeout: 10 * time.Second,
@@ -89,7 +90,7 @@ func MeetGroupMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	defer response.Body.Close()
 	// Membership might have changed while a device waited for its next page.
-	if _, _, err := meetGroupMembership(mux.Vars(r)["group"], member); err != nil {
+	if current, _, err := meetGroupMembership(mux.Vars(r)["group"], member); err != nil || current.Channel.ID != slot.Channel.ID {
 		ErrResponse(w, http.StatusForbidden, errors.New("group unavailable to this member"))
 		return
 	}
