@@ -29,11 +29,18 @@ func AddChannelTopic(w http.ResponseWriter, r *http.Request) {
 
 	topicSlot := &store.TopicSlot{}
 	err = store.DB.Transaction(func(tx *gorm.DB) error {
-		var linked int64
-		if err := tx.Model(&store.MeetRoomLink{}).Where("channel_id = ?", channelSlot.Channel.ID).Count(&linked).Error; err != nil {
-			return err
+		revision := act.ChannelRevision + 1
+		// Keep the link check in the first write. A separate SELECT would
+		// open a SQLite read transaction that can fail to upgrade to a
+		// writer if another client commits while it is reading.
+		link := tx.Model(&store.MeetRoomLink{}).Select("1").Where("channel_id = ?", channelSlot.Channel.ID)
+		result := tx.Model(&store.Channel{}).
+			Where("id = ? AND NOT EXISTS (?)", channelSlot.Channel.ID, link).
+			Update("topic_revision", revision)
+		if result.Error != nil {
+			return result.Error
 		}
-		if linked != 0 {
+		if result.RowsAffected == 0 {
 			return errMeetGroupTopic
 		}
 
@@ -64,12 +71,6 @@ func AddChannelTopic(w http.ResponseWriter, r *http.Request) {
 		}
 
 		topicSlot.Topic = topic
-    revision := act.ChannelRevision + 1;
-
-		// update parent revision
-		if res := tx.Model(&store.Channel{}).Where("id = ?", channelSlot.Channel.ID).Update("topic_revision", revision).Error; res != nil {
-			return res
-		}
 		if res := tx.Model(&store.ChannelSlot{}).Where("id = ?", channelSlot.ID).Update("revision", revision).Error; res != nil {
 			return res
 		}
