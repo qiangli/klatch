@@ -41,6 +41,8 @@ func NewRouter(path string) *mux.Router {
 
 var endpoints = routes{
  route{"SetSSORoster", "PUT", "/admin/sso/roster", SetSSORoster},
+ route{"ReadMeetGroup", "GET", "/meet/groups/{group}/messages", MeetGroupMessages},
+ route{"PostMeetGroup", "POST", "/meet/groups/{group}/messages", MeetGroupMessages},
 
 	route{
 		"AddAccount",

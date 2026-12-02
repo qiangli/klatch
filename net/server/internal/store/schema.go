@@ -16,6 +16,7 @@ func AutoMigrate(db *gorm.DB) {
   db.AutoMigrate(&Group{});
   db.AutoMigrate(&ChannelSlot{});
   db.AutoMigrate(&Channel{});
+  db.AutoMigrate(&MeetRoomLink{});
   db.AutoMigrate(&Member{});
   db.AutoMigrate(&CardSlot{});
   db.AutoMigrate(&Card{});
@@ -273,6 +274,12 @@ type Channel struct {
   Members           []Member
   Topics            []Topic
   ChannelSlot       ChannelSlot
+}
+
+// MeetRoomLink holds routing metadata. Room messages belong to Meet.
+type MeetRoomLink struct {
+  ChannelID int    `gorm:"primaryKey;autoIncrement:false"`
+  Room      string `gorm:"not null;uniqueIndex"`
 }
 
 type Member struct {
