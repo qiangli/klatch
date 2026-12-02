@@ -73,7 +73,7 @@ func MeetGroupMessages(w http.ResponseWriter, r *http.Request) {
 			} else if len(fields) != 2 || !meetRoomRef.MatchString(fields[1]) {
 				ErrResponse(w, http.StatusBadRequest, errors.New("use /link ROOM with the durable Meet room reference"))
 			} else {
-				linkMeetGroup(w, r, base, slot.Channel.ID, fields[1])
+				linkMeetGroup(w, r, base, slot, fields[1])
 			}
 			return
 		}
@@ -109,7 +109,7 @@ func meetGroupMembership(group, member string) (store.ChannelSlot, bool, error) 
 	if err := store.DB.Where("disabled = ?", false).First(&account, identity.AccountID).Error; err != nil {
 		return store.ChannelSlot{}, false, err
 	}
-	err := store.DB.Preload("Channel.Members.Card").Where("channel_slot_id = ? AND channel_id != 0", group).Limit(2).Find(&slots).Error
+	err := store.DB.Preload("Channel.Members.Card").Where("channel_slot_id = ? AND channel_id > 0", group).Limit(2).Find(&slots).Error
 	if err != nil || len(slots) != 1 || slots[0].Channel == nil {
 		return store.ChannelSlot{}, false, errors.New("group unavailable to this member")
 	}
@@ -123,7 +123,7 @@ func meetGroupMembership(group, member string) (store.ChannelSlot, bool, error) 
 	return slot, false, nil
 }
 
-func linkMeetGroup(w http.ResponseWriter, r *http.Request, base *url.URL, channel int, room string) {
+func linkMeetGroup(w http.ResponseWriter, r *http.Request, base *url.URL, slot store.ChannelSlot, room string) {
 	response, err := requestMeetGroup(r, base, room, nil)
 	if err != nil {
 		ErrResponse(w, http.StatusBadGateway, errors.New("Meet relay is unavailable"))
@@ -134,10 +134,14 @@ func linkMeetGroup(w http.ResponseWriter, r *http.Request, base *url.URL, channe
 		ErrResponse(w, response.StatusCode, errors.New("Meet room unavailable to this member"))
 		return
 	}
-	link := store.MeetRoomLink{ChannelID: channel, Room: room}
+	link := store.MeetRoomLink{ChannelID: slot.ChannelID, Room: room}
 	err = store.DB.Transaction(func(tx *gorm.DB) error {
+		var active store.ChannelSlot
+		if err := tx.First(&active, "id = ? AND account_id = ? AND channel_id = ?", slot.ID, slot.AccountID, slot.ChannelID).Error; err != nil {
+			return err
+		}
 		var existing store.MeetRoomLink
-		err := tx.First(&existing, "channel_id = ?", channel).Error
+		err := tx.First(&existing, "channel_id = ?", slot.ChannelID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return tx.Create(&link).Error
 		}

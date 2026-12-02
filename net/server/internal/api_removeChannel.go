@@ -69,6 +69,9 @@ func RemoveChannel(w http.ResponseWriter, r *http.Request) {
 
 	if contact == nil {
 		err = store.DB.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Where("channel_id = ?", slot.Channel.ID).Delete(&store.MeetRoomLink{}).Error; err != nil {
+				return err
+			}
 			if res := tx.Model(&slot.Channel).Association("Groups").Clear(); res != nil {
 				return res
 			}
